@@ -48,3 +48,12 @@ Steam 游戏 ABI-DOS（AppID 2180700，GameMaker）的汉化运行时注入方�
 - 断行说明：游戏的 justify 文本按空格与 `#` 换行，中文无空格不会自动折行，所以译文按各文本框宽度手动断行（说明面板约 19 字/行、图标提示约 28、杂项帮助约 30、关卡说明约 45）。
 - 已知未译/保留：`level92` 的乱码文本、制作人员名单中的英文人名、`lit_documentation` 末尾无 `@`（与英文原版一致）。
 - 安装：`./fetch-font.sh && ./install.sh`（或已有 `MapleMono-CN-Bold.ttf` 时直接 `./install.sh`）。
+
+## data.win 硬编码字符串补丁
+
+未解锁关卡标题里的 ` SEG-` / ` REQ. SEG.`、统计面板的 `N/A` 是编译进 `data.win` 字符串表的常量（不在 language.ini），
+用 `patch-datawin.py` 等字节长度原地替换为 ` 段-` / ` 需解锁` / `无`，可 `--revert` 还原；`install.sh` 会自动执行。
+Steam 更新还原 data.win 后重跑 `install.sh` 即恢复中文。
+
+注：`TOTAL AREA`、`TOTAL POWER`、`UBITS NMB.`、`MIXT`、`TEST CASE`、`SEGMENT MAPPER VISUALIZER`、`OPTIONS`、`CRT` 等
+是烘焙在界面贴图（sprite）里的字或技术术语，不在文本表内，未翻译。

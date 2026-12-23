@@ -43,4 +43,8 @@ if [ -x "$WINEBIN" ] && [ -d "$PFX" ]; then
 else
     echo "警告: 未找到 wine 或前缀，手动设置 WINEDLLOVERRIDES=version=n,b 也可生效"
 fi
+# data.win 硬编码字符串补丁（SEG- / REQ. SEG. / N/A）；Steam 更新还原后重跑本脚本即可
+if [ -f "$DIR/patch-datawin.py" ] && [ -f "$GAME/data.win" ]; then
+    python3 "$DIR/patch-datawin.py" "$GAME/data.win" || echo "警告: data.win 补丁失败"
+fi
 echo "安装完成。启动游戏即生效（游戏内语言保持 korean 槽位）。"
