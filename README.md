@@ -57,3 +57,12 @@ Steam 更新还原 data.win 后重跑 `install.sh` 即恢复中文。
 
 注：`TOTAL AREA`、`TOTAL POWER`、`UBITS NMB.`、`MIXT`、`TEST CASE`、`SEGMENT MAPPER VISUALIZER`、`OPTIONS`、`CRT` 等
 是烘焙在界面贴图（sprite）里的字或技术术语，不在文本表内，未翻译。
+
+## 手册（quickref.pdf 中文版）
+
+- `translation/quickref.zh.pdf`：ABI-DOS 快速参考指南中文版（13 页 A4，含封面/目录/正文），
+  版式复刻原版（黑底封面、黑条小节标题、双线子标题、双边框提示框、执行顺序图标表、字符映射表），
+  48 个图标、3 张字形表与 Logo 均取自原 PDF。
+- `manual-src/`：生成源（`build_manual.py` + `assets/`），用 Playwright+Chromium 打印为 PDF；
+  修改文案后 `python3 build_manual.py` 重新生成（目录页码自动两遍计算）。
+- 安装时 `install.sh` 会把 `quickref.zh.pdf` 复制到 `abidos-zh/` 目录，游戏目录下原版 `quickref.pdf` 保持不变。
