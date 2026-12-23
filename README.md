@@ -66,3 +66,14 @@ Steam 更新还原 data.win 后重跑 `install.sh` 即恢复中文。
 - `manual-src/`：生成源（`build_manual.py` + `assets/`），用 Playwright+Chromium 打印为 PDF；
   修改文案后 `python3 build_manual.py` 重新生成（目录页码自动两遍计算）。
 - 安装时 `install.sh` 会把 `quickref.zh.pdf` 复制到 `abidos-zh/` 目录，游戏目录下原版 `quickref.pdf` 保持不变。
+
+## 内存泄漏修复（2026-12-24）
+
+- 现象：用完整 MapleMono CN Bold 字体时游戏启动后 RSS 持续上涨（约 1 分钟从 ~1GB 涨到 8GB+），
+  对照实验：禁用注入（原版 Nanum 字体）849MB 稳定、注入但换回原版 Nanum 847MB 稳定、换 SimHei 923MB 稳定；
+  完整/子集/去 GSUB 的 MapleMono 均泄漏。
+- 根因：MapleMono CN 的 CJK 字宽是 1.2em（advance 1200/1000），比 Nanum/SimHei 的 1em 宽 20%，
+  中文行超出布局宽度后触发 GameMaker 文本布局的重复分配（smaps 可见反复出现的 ~89MB 匿名块）。
+- 修复：`make_font.py` 把 CJK 字宽归一为 1em（1000/1000）并子集化到实际用字（967 字符，~578KB）。
+  归一化后内存稳定在 ~830MB。
+- 字体文件：`fonts/MapleMono-CN-Bold-1em.ttf`；`fetch-font.sh` 重新生成时也会经过 `make_font.py`。

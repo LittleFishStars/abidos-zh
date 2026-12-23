@@ -28,8 +28,10 @@ if [ -f "$DIR/translation/language.zh.ini" ]; then
 elif [ ! -f "$GAME/abidos-zh/language.ini" ]; then
     cp "$GAME/language.ini" "$GAME/abidos-zh/language.ini"
 fi
-# 字体副本：优先 MapleMono（fetch-font.sh 获取），否则回退 ARIALUNI
-if [ -f "$DIR/MapleMono-CN-Bold.ttf" ]; then
+# 字体副本：优先 MapleMono 1em 归一化子集，其次旧路径，最后回退 ARIALUNI
+if [ -f "$DIR/fonts/MapleMono-CN-Bold-1em.ttf" ]; then
+    cp "$DIR/fonts/MapleMono-CN-Bold-1em.ttf" "$GAME/abidos-zh/NanumGothic-ExtraBold.ttf"
+elif [ -f "$DIR/MapleMono-CN-Bold.ttf" ]; then
     cp "$DIR/MapleMono-CN-Bold.ttf" "$GAME/abidos-zh/NanumGothic-ExtraBold.ttf"
 elif [ ! -f "$GAME/abidos-zh/NanumGothic-ExtraBold.ttf" ]; then
     cp "$GAME/ARIALUNI.TTF" "$GAME/abidos-zh/NanumGothic-ExtraBold.ttf"
