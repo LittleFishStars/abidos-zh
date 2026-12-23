@@ -36,6 +36,10 @@ elif [ ! -f "$GAME/abidos-zh/NanumGothic-ExtraBold.ttf" ]; then
 fi
 # 副本只读：防止任何写回污染译文（DLL 只拦截只读打开，双保险）
 chmod 444 "$GAME/abidos-zh/language.ini" "$GAME/abidos-zh/NanumGothic-ExtraBold.ttf"
+# 中文版手册副本
+if [ -f "$DIR/translation/quickref.zh.pdf" ]; then
+    cp "$DIR/translation/quickref.zh.pdf" "$GAME/abidos-zh/quickref.zh.pdf"
+fi
 
 # Wine DLL 覆盖（写进 Proton 前缀，Steam 更新游戏不会碰它）
 if [ -x "$WINEBIN" ] && [ -d "$PFX" ]; then
