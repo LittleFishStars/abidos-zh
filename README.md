@@ -6,7 +6,7 @@ Steam 游戏 ABI-DOS（AppID 2180700，GameMaker）的汉化运行时注入方�
 
 - 游戏文本外置在 `language.ini`，`scr_text()` 按存档 `language` 值选 section 读取（`*` = 换行，`[c=xxxxxx]` 颜色标记，`@` 结尾）。
 - 中文字形只有 `global.cjk=1` 的 `*_CJK` 字体分支有，而该分支仅在语言为 `korean`/`japanese` 时加载 `NanumGothic-ExtraBold.ttf`（该文件本身无中文字形；同目录 `ARIALUNI.TTF` 有全量中日韩字形）。
-- 因此把中文译文写进 `[korean]` 段（游戏内语言选 korean 槽位），字体用 ARIALUNI 的内容冒充 `NanumGothic-ExtraBold.ttf`。
+- 因此把中文译文写进 `[korean]` 段（游戏内语言选 korean 槽位），字体用 **MapleMono CN Bold**（`MapleMono-CN-Bold.ttf`，v7.9）冒充 `NanumGothic-ExtraBold.ttf`。
 - 注入层：游戏 exe 导入 `VERSION.dll`。用代理版 `version.dll`（导出 16 个标准 version 函数转发给系统 DLL）在 `DllMain` 里用 MinHook 挂 `kernelbase!CreateFileW/A`，把以 `language.ini` / `NanumGothic-ExtraBold.ttf` 结尾的**只读打开**重定向到 `游戏目录/abidos-zh/` 下的副本。写打开不拦（避免回写污染译文）。
 - 加载：Proton 前缀 `HKCU\Software\Wine\DllOverrides` 写 `version=n,b`，Wine 加载游戏目录里的原生 `version.dll`。不需要改 Steam 启动选项。
 
@@ -40,3 +40,11 @@ Steam 游戏 ABI-DOS（AppID 2180700，GameMaker）的汉化运行时注入方�
 - 游戏原文件（language.ini / Nanum 字体 / ARIALUNI / ABI-DOS.exe / data.win / options.ini / quickref.pdf）SHA256 全部未变。
 - 运行日志：136 次 `redirect ini` + 18 次 `redirectW font`，主界面左栏显示中文译文，无缺字。
 - 副本 language.ini 运行前后 md5 一致（无回写）。
+
+## 汉化内容（MapleMono）
+
+- 译文：`translation/language.zh.ini`，英文 414 条（413 个唯一 key）全部译为简体中文，写入 `[korean]` 段，保留全部 `[c=xxxxxx]` 颜色标记、`*` 断行与 `@` 结尾。
+- 字体：MapleMono CN Bold（覆盖英文、GB2312 一级汉字及常用标点），用 `fetch-font.sh` 从 GitHub release 获取。
+- 断行说明：游戏的 justify 文本按空格与 `#` 换行，中文无空格不会自动折行，所以译文按各文本框宽度手动断行（说明面板约 19 字/行、图标提示约 28、杂项帮助约 30、关卡说明约 45）。
+- 已知未译/保留：`level92` 的乱码文本、制作人员名单中的英文人名、`lit_documentation` 末尾无 `@`（与英文原版一致）。
+- 安装：`./fetch-font.sh && ./install.sh`（或已有 `MapleMono-CN-Bold.ttf` 时直接 `./install.sh`）。

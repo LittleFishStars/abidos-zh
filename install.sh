@@ -20,12 +20,18 @@ WINEBIN="$HOME/.local/share/Steam/steamapps/common/Proton - Experimental/files/b
 
 cp "$DIR/version.dll" "$GAME/version.dll"
 mkdir -p "$GAME/abidos-zh"
-# 副本 language.ini：已有中文版就保留，否则从游戏原版复制一份待翻译
-if [ ! -f "$GAME/abidos-zh/language.ini" ]; then
+# 先解锁旧副本（之前安装会设为只读）
+chmod 644 "$GAME/abidos-zh/language.ini" "$GAME/abidos-zh/NanumGothic-ExtraBold.ttf" 2>/dev/null || true
+# 副本 language.ini：优先用仓库内中文译文，否则保留已有副本，最后回退游戏原版
+if [ -f "$DIR/translation/language.zh.ini" ]; then
+    cp "$DIR/translation/language.zh.ini" "$GAME/abidos-zh/language.ini"
+elif [ ! -f "$GAME/abidos-zh/language.ini" ]; then
     cp "$GAME/language.ini" "$GAME/abidos-zh/language.ini"
 fi
-# 字体副本：ARIALUNI 含中文字形，冒充韩文字体文件名（游戏按文件名加载）
-if [ ! -f "$GAME/abidos-zh/NanumGothic-ExtraBold.ttf" ]; then
+# 字体副本：优先 MapleMono（fetch-font.sh 获取），否则回退 ARIALUNI
+if [ -f "$DIR/MapleMono-CN-Bold.ttf" ]; then
+    cp "$DIR/MapleMono-CN-Bold.ttf" "$GAME/abidos-zh/NanumGothic-ExtraBold.ttf"
+elif [ ! -f "$GAME/abidos-zh/NanumGothic-ExtraBold.ttf" ]; then
     cp "$GAME/ARIALUNI.TTF" "$GAME/abidos-zh/NanumGothic-ExtraBold.ttf"
 fi
 # 副本只读：防止任何写回污染译文（DLL 只拦截只读打开，双保险）
