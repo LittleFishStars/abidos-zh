@@ -1,0 +1,42 @@
+# ABI-DOS 运行时汉化注入
+
+Steam 游戏 ABI-DOS（AppID 2180700，GameMaker）的汉化运行时注入方案：**不改游戏任何原文件**，Steam 更新游戏后依然生效。
+
+## 原理
+
+- 游戏文本外置在 `language.ini`，`scr_text()` 按存档 `language` 值选 section 读取（`*` = 换行，`[c=xxxxxx]` 颜色标记，`@` 结尾）。
+- 中文字形只有 `global.cjk=1` 的 `*_CJK` 字体分支有，而该分支仅在语言为 `korean`/`japanese` 时加载 `NanumGothic-ExtraBold.ttf`（该文件本身无中文字形；同目录 `ARIALUNI.TTF` 有全量中日韩字形）。
+- 因此把中文译文写进 `[korean]` 段（游戏内语言选 korean 槽位），字体用 ARIALUNI 的内容冒充 `NanumGothic-ExtraBold.ttf`。
+- 注入层：游戏 exe 导入 `VERSION.dll`。用代理版 `version.dll`（导出 16 个标准 version 函数转发给系统 DLL）在 `DllMain` 里用 MinHook 挂 `kernelbase!CreateFileW/A`，把以 `language.ini` / `NanumGothic-ExtraBold.ttf` 结尾的**只读打开**重定向到 `游戏目录/abidos-zh/` 下的副本。写打开不拦（避免回写污染译文）。
+- 加载：Proton 前缀 `HKCU\Software\Wine\DllOverrides` 写 `version=n,b`，Wine 加载游戏目录里的原生 `version.dll`。不需要改 Steam 启动选项。
+
+## 文件
+
+- `src/abidos_zh.c` hook 与重定向逻辑
+- `src/version_proxy.c` version.dll 16 个导出转发
+- `minhook/` MinHook 源码（BSD）
+- `version.dll` 编译产物（x64）
+- `build.sh` 编译（需 llvm-mingw，默认路径 `~/.tmp/abidos/mingw/...`，可用 `MINGW_BIN` 覆盖）
+- `install.sh` 安装（拷贝 DLL 与副本目录、设只读、写 DllOverrides）
+- `uninstall.sh` 卸载
+
+## 用法
+
+```sh
+./install.sh      # 安装
+# 启动游戏（游戏内语言保持 korean 槽位）
+./uninstall.sh    # 卸载恢复原状
+```
+
+## 更新后需要做什么
+
+- 注入层（version.dll + DllOverrides）不受 Steam 更新影响。
+- 若新版本 `language.ini` 新增/修改了 key：从游戏新 `language.ini` 重新合入译文到 `abidos-zh/language.ini`（保留中文键、新增键先留英文）。
+- 若 Steam「验证游戏文件完整性」清掉了 `version.dll`：重跑 `install.sh`。
+- 注意：游戏实际读取路径是 `AppData\Local\ABI_DOS\language.ini`，DLL 按文件名拦截所有路径（含 `S:\steamapps\common\ABI-DOS\` 与 AppData），因此无论走哪条都命中副本。
+
+## 验证记录（2026-12-23）
+
+- 游戏原文件（language.ini / Nanum 字体 / ARIALUNI / ABI-DOS.exe / data.win / options.ini / quickref.pdf）SHA256 全部未变。
+- 运行日志：136 次 `redirect ini` + 18 次 `redirectW font`，主界面左栏显示中文译文，无缺字。
+- 副本 language.ini 运行前后 md5 一致（无回写）。
