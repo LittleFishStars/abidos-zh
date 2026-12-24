@@ -9,7 +9,7 @@ from pathlib import Path
 from fontTools.ttLib import TTFont
 
 INI = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.home()/".local/share/Steam/steamapps/common/ABI-DOS/abidos-zh/language.ini"
-FONT = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parent/"fonts/MapleMono-CN-Bold-1em.ttf"
+FONT = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parent/"fonts/SimHei.ttf"
 HSPACE = 6  # justify_draw_text_coloredv2 的词间距
 
 f = TTFont(FONT)
