@@ -59,7 +59,38 @@ for k, v in items:
                 if w > maxw:
                     bad.append((round(w, 1), maxw, size, k, label, tok[:60]))
 bad.sort(reverse=True)
-print(f"keys={len(items)} violations={len(bad)}")
+# 两端对齐拉伸检测：被折行的行会被 justify 拉到满宽，中文词少时拉出大空。
+stretch = []
+for k, v in items:
+    s = v.replace('@', '').replace('*', '#')
+    for label, size, maxw in ctxs(k):
+        for line in s.split('#'):
+            words = [w for w in line.split(' ') if w]
+            if len(words) < 2:
+                continue
+            seg = []
+            segw = 0
+            first = True
+            for w in words:
+                ww = sw(clean(w), size)
+                if not first and segw + HSPACE + ww > maxw:
+                    # 软折行：此行会被两端对齐拉伸
+                    if len(seg) >= 2:
+                        textw = segw - (len(seg) - 1) * HSPACE
+                        space = (maxw - textw) / (len(seg) - 1)
+                        if space > HSPACE * 2.5:
+                            stretch.append((round(space, 1), maxw, size, k, label, ' '.join(seg)))
+                    seg = [w]
+                    segw = ww
+                    first = True
+                else:
+                    seg.append(w)
+                    segw += (0 if first else HSPACE) + ww
+                    first = False
+stretch.sort(reverse=True)
+print(f"keys={len(items)} violations={len(bad)} stretched={len(stretch)}")
 for b in bad:
-    print(b)
-sys.exit(1 if bad else 0)
+    print('OVER ', b)
+for b in stretch:
+    print('STRET', b)
+sys.exit(1 if (bad or stretch) else 0)
