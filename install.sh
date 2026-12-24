@@ -54,3 +54,4 @@ if [ -f "$DIR/patch-datawin.py" ] && [ -f "$GAME/data.win" ]; then
     python3 "$DIR/patch-datawin.py" "$GAME/data.win" || echo "警告: data.win 补丁失败"
 fi
 echo "安装完成。启动游戏即生效（游戏内语言保持 korean 槽位）。"
+echo "提示：若 Steam 更新还原了 data.win，请运行 tools/patch-gamedata.sh 重新打 GML 资源泄漏补丁。"
