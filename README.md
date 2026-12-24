@@ -109,3 +109,18 @@ Steam 更新还原 data.win 后重跑 `install.sh` 即恢复中文。
 - 注入 DLL 新增内存监控：每 30–120 秒记录 RSS 到 `abidos_zh.log`；跟踪 ≥64MB 的
   `NtAllocateVirtualMemory` 分配并把调用栈写入 `abidos_zh_mem.log`，便于以后定位。
 - 验证：修补后游戏启动、进入关卡、模拟运行正常，RSS 稳定在约 400MB（本机窗口环境）。
+
+## 悬停图标 tooltip 溢出（2026-12-25 补充）
+
+- 现象：鼠标悬停到关卡工具栏的某个图标（如颜色传感器 O 图标）后，游戏卡死、RSS 每秒涨 ~200MB。
+- 根因：`justify_draw_text_coloredv2/v3` 的 `get_line()` 在「行首第一个词超宽」时返回
+  `end_index = i - 1`，调用方主循环 `i = data.end_index; i++` 原地打转 → 死循环 + 每轮分配 struct。
+- 触发点：`o_colorsw` 最后一行在真实渲染字号下超宽（GameMaker `font_add(...,14)` 按 pt 计，
+  96dpi 下 14pt=18.67px，且每字形宽度向上取整；之前审计按 14px 低估了宽度）。
+- 修复：
+  1) `data.win` 给 `get_line`/`get_line3` 加护栏：行首溢出时强制 `end_index = i` 保证推进
+     （`fix_justify.csx`）；
+  2) 修正 `o_colorsw` 断行，并在 `lit_warning`/`prompt6-9` 超宽行插 `*` 或空格；
+  3) `check_width.py` 改用真实字号模型（pt→px 4/3 + 每字形 ceil），413 条 0 违规；
+  4) `fix_help.csx` 缓存悬停的 o_deactivator，避免每帧 scr_text（此前修补）。
+- 验证：修补后悬停 O 图标 tooltip 正常显示、RSS 稳定 ~100MB，不再暴涨。

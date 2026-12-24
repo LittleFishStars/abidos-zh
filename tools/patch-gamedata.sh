@@ -1,5 +1,8 @@
 #!/bin/sh
-# Steam 更新还原 data.win 后，用本脚本重新打 GML 资源泄漏补丁。
+# Steam 更新还原 data.win 后，用本脚本重新打全部 GML 补丁（幂等）：
+#   fix_gif.csx     胜利 GIF 录制 gif_close + o_shader surface_free(surf1) 笔误
+#   fix_help.csx    o_help_Step_0 悬停空图标时每帧 scr_text 的缓存修复
+#   fix_justify.csx justify_draw_text_coloredv2/v3 行首超宽词导致的无限循环护栏
 # 需要联网下载 UndertaleModCli（约 65MB，缓存到 ~/.tmp/abidos/utmt）。
 set -eu
 DIR=$(cd "$(dirname "$0")/.." && pwd)
@@ -14,8 +17,11 @@ if [ ! -x "$CLI" ]; then
     unzip -oq "$TMP/utmt/cli.zip" -d "$TMP/utmt"
     chmod +x "$CLI"
 fi
-cp "$GAME/data.win" "$TMP/data.win.work"
-"$CLI" load "$TMP/data.win.work" -s "$DIR/fix_gif.csx" -f -o "$TMP/data.win.fixed" | tail -5
 cp "$GAME/data.win" "$TMP/data.win.bak"
-cp "$TMP/data.win.fixed" "$GAME/data.win"
+cp "$GAME/data.win" "$TMP/data.win.work"
+for s in fix_gif.csx fix_help.csx fix_justify.csx; do
+    "$CLI" load "$TMP/data.win.work" -s "$DIR/$s" -f -o "$TMP/data.win.next" | grep -E 'patched|already|PATTERN' || true
+    mv "$TMP/data.win.next" "$TMP/data.win.work"
+done
+cp "$TMP/data.win.work" "$GAME/data.win"
 echo "已修补 data.win（备份：$TMP/data.win.bak）"

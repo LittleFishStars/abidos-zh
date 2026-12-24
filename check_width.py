@@ -4,7 +4,7 @@ justify_draw_text_coloredv2 的 get_line() 在「行首第一个词就超宽」�
 end_index = i-1，主循环 i = end_index 后 i++ 回到原位 → 死循环 + 每帧内存暴涨。
 用法: check_width.py [ini路径] [字体路径]
 """
-import re, sys
+import re, sys, math
 from pathlib import Path
 from fontTools.ttLib import TTFont
 
@@ -16,12 +16,13 @@ f = TTFont(FONT)
 cm = f.getBestCmap(); hmtx = f['hmtx']; upem = f['head'].unitsPerEm
 
 def sw(s, size):
-    w = 0.0
+    # GameMaker 的 font_add(size) 以 pt 计，96dpi 下 1pt=4/3px；每个字形宽度向上取整
+    w = 0
     for ch in s:
         g = cm.get(ord(ch))
         if g is not None:
-            w += hmtx[g][0]
-    return w / upem * size
+            w += math.ceil(hmtx[g][0] / upem * size * 4 / 3)
+    return w
 
 clean = lambda s: re.sub(r'\[c=[0-9a-fA-F]{6}\]', '', s)
 
