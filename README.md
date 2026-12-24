@@ -77,3 +77,18 @@ Steam 更新还原 data.win 后重跑 `install.sh` 即恢复中文。
 - 修复：`make_font.py` 把 CJK 字宽归一为 1em（1000/1000）并子集化到实际用字（967 字符，~578KB）。
   归一化后内存稳定在 ~830MB。
 - 字体文件：`fonts/MapleMono-CN-Bold-1em.ttf`；`fetch-font.sh` 重新生成时也会经过 `make_font.py`。
+
+## 内存泄漏的真正根因与修复（2026-12-24 补充）
+
+- 上节「1.2em 字宽」只是让几乎所有中文行都超框，从而频繁触发真正的问题；
+  1em 归一化后仍会在个别超宽文本处复现（例如制作人员名单）。
+- 真正根因：`justify_draw_text_coloredv2` / `v3` 的 `get_line()` 在「行首第一个词就超宽」时
+  返回 `end_index = i - 1`，调用方主循环 `i = data.end_index; ... i++` 回到原位 → 死循环，
+  每帧反复绘制/分配内存，RSS 持续暴涨（smaps 中大量 ~89MB 匿名块）。
+- 中文没有空格，一整段是一个不可断 token，所以只要某行宽度超过所在文本框（如 credits 框 636px、
+  关卡说明 548px、图标提示 400px 等）就会触发。
+- 修复：把超宽 token 拆开——制作人员名单的顿号连接改为「顿号+空格」，让引擎按空格自动折行
+  （`fix_credits.py`）；并加入 `check_width.py` 审计脚本，按实际字体度量逐个 token 检查是否超框，
+  当前 413 条译文 0 违规。
+- 验证：打开制作人员面板 RSS 稳定在 ~784MB，不再上涨；模拟运行中 RSS 稳定。
+- 以后修改译文后先跑 `python3 check_width.py` 再安装。
