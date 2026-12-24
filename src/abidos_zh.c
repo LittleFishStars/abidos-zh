@@ -7,6 +7,7 @@
 #include <wchar.h>
 #include <string.h>
 #include "MinHook.h"
+#include <psapi.h>
 
 typedef HANDLE (WINAPI *CreateFileW_t)(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
 typedef HANDLE (WINAPI *CreateFileA_t)(LPCSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
@@ -19,6 +20,16 @@ static wchar_t g_payloadFontW[MAX_PATH * 2];
 static char g_payloadIniA[MAX_PATH * 2];
 static char g_payloadFontA[MAX_PATH * 2];
 static char g_logA[MAX_PATH * 2];
+static char g_memlogA[MAX_PATH * 2];
+
+typedef BOOL (WINAPI *GetProcessMemoryInfo_t)(HANDLE, PPROCESS_MEMORY_COUNTERS, DWORD);
+typedef BOOL (WINAPI *EmptyWorkingSet_t)(HANDLE);
+typedef LONG (NTAPI *NtAllocateVirtualMemory_t)(HANDLE, PVOID *, ULONG_PTR, PSIZE_T, ULONG, ULONG);
+static GetProcessMemoryInfo_t g_getMemInfo;
+static EmptyWorkingSet_t g_emptyWS;
+static NtAllocateVirtualMemory_t g_origNtAlloc;
+static DWORD g_lastTrimTick = 0;
+static DWORD g_traceCount = 0;
 
 static void log_line(const char *prefix, const char *narrow_path) {
     CreateFileW_t orig = g_origW ? g_origW : &CreateFileW;
@@ -59,6 +70,71 @@ static int contains_ci_w(const wchar_t *path, const wchar_t *needle) {
 
 // 只重定向读打开：带写权限的打开（游戏把语言文件复制到 AppData）走原路径，
 // 避免英文原文覆盖掉中文副本。
+
+// 大块虚拟内存分配追踪：DXVK/Wine 下 ~89MB 匿名块换向 ntdll!NtAllocateVirtualMemory
+static void trace_alloc(SIZE_T bytes) {
+    if (g_traceCount >= 4000) return;
+    CreateFileW_t orig = g_origW ? g_origW : &CreateFileW;
+    wchar_t lp[MAX_PATH * 2];
+    MultiByteToWideChar(CP_UTF8, 0, g_memlogA, -1, lp, MAX_PATH * 2);
+    HANDLE f = orig(lp, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) return;
+    if (GetFileSize(f, NULL) > 8 * 1024 * 1024) { CloseHandle(f); return; }
+    PVOID frames[7] = {0};
+    USHORT n = RtlCaptureStackBackTrace(1, 7, frames, NULL);
+    char buf[768];
+    int pos = _snprintf(buf, sizeof(buf), "%lu alloc=%zuMB", (unsigned long)GetTickCount(), bytes >> 20);
+    for (USHORT i = 0; i < n && pos < (int)sizeof(buf) - 24; i++)
+        pos += _snprintf(buf + pos, sizeof(buf) - pos, " %p", frames[i]);
+    pos += _snprintf(buf + pos, sizeof(buf) - pos, "\n");
+    DWORD w = 0;
+    WriteFile(f, buf, (DWORD)strlen(buf), &w, NULL);
+    CloseHandle(f);
+    g_traceCount++;
+}
+
+static LONG NTAPI detour_NtAllocateVirtualMemory(HANDLE proc, PVOID *base, ULONG_PTR zerobits,
+    PSIZE_T size, ULONG type, ULONG prot) {
+    if (size && *size >= (64u * 1024u * 1024u)) trace_alloc(*size);
+    return g_origNtAlloc(proc, base, zerobits, size, type, prot);
+}
+
+// 内存看门狗：RSS 超过阈值时裁剪工作集，防止持续增长触发系统 OOM；同时记录 RSS 曲线
+static DWORD WINAPI mem_watchdog(LPVOID param) {
+    (void)param;
+    HANDLE k32 = GetModuleHandleW(L"kernel32.dll");
+    if (!k32) k32 = LoadLibraryW(L"kernel32.dll");
+    if (k32) g_getMemInfo = (GetProcessMemoryInfo_t)GetProcAddress(k32, "K32GetProcessMemoryInfo");
+    HANDLE psapi = LoadLibraryW(L"psapi.dll");
+    if (psapi) g_emptyWS = (EmptyWorkingSet_t)GetProcAddress(psapi, "EmptyWorkingSet");
+    DWORD tick = 0;
+    for (;;) {
+        Sleep(15000);
+        PROCESS_MEMORY_COUNTERS pmc;
+        memset(&pmc, 0, sizeof(pmc));
+        pmc.cb = sizeof(pmc);
+        BOOL ok = g_getMemInfo ? g_getMemInfo(GetCurrentProcess(), &pmc, sizeof(pmc)) : FALSE;
+        SIZE_T rssMB = ok ? (pmc.WorkingSetSize >> 20) : 0;
+        tick++;
+        if (ok && (rssMB >= 1000 || (tick % 8) == 0)) {
+            char buf[256];
+            _snprintf(buf, sizeof(buf), "mem rss=%zuMB tick=%lu", rssMB, (unsigned long)tick);
+            log_line("info", buf);
+        }
+        if (ok && rssMB >= 1500) {
+            DWORD now = GetTickCount();
+            if (now - g_lastTrimTick >= 30000) {
+                if (g_emptyWS) g_emptyWS(GetCurrentProcess());
+                g_lastTrimTick = now;
+                char buf[256];
+                _snprintf(buf, sizeof(buf), "mem trim rss=%zuMB", rssMB);
+                log_line("info", buf);
+            }
+        }
+    }
+    return 0;
+}
+
 static int is_write_access(DWORD access) {
     return (access & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_WRITE_ATTRIBUTES |
                       FILE_APPEND_DATA | FILE_WRITE_EA)) != 0;
@@ -107,6 +183,9 @@ static void setup_paths(void) {
     WideCharToMultiByte(CP_UTF8, 0, g_payloadIniW, -1, g_payloadIniA, MAX_PATH * 2, NULL, NULL);
     WideCharToMultiByte(CP_UTF8, 0, g_payloadFontW, -1, g_payloadFontA, MAX_PATH * 2, NULL, NULL);
     WideCharToMultiByte(CP_UTF8, 0, lp, -1, g_logA, MAX_PATH * 2, NULL, NULL);
+    wchar_t lpm[MAX_PATH * 2];
+    _snwprintf(lpm, MAX_PATH * 2, L"%s\\abidos_zh_mem.log", g_dir);
+    WideCharToMultiByte(CP_UTF8, 0, lpm, -1, g_memlogA, MAX_PATH * 2, NULL, NULL);
 }
 
 static DWORD WINAPI init_thread(LPVOID param) {
@@ -135,6 +214,18 @@ static DWORD WINAPI init_thread(LPVOID param) {
         MH_EnableHook(pA);
         log_line("info", "hooked CreateFileA");
     }
+    HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+    if (!nt) nt = LoadLibraryW(L"ntdll.dll");
+    if (nt) {
+        void *pN = (void *)GetProcAddress(nt, "NtAllocateVirtualMemory");
+        if (pN) {
+            MH_CreateHook(pN, (LPVOID)detour_NtAllocateVirtualMemory, (LPVOID *)&g_origNtAlloc);
+            MH_EnableHook(pN);
+            log_line("info", "hooked NtAllocateVirtualMemory");
+        }
+    }
+    HANDLE wd = CreateThread(NULL, 0, mem_watchdog, NULL, 0, NULL);
+    if (wd) CloseHandle(wd);
     return 0;
 }
 

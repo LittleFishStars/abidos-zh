@@ -92,3 +92,20 @@ Steam 更新还原 data.win 后重跑 `install.sh` 即恢复中文。
   当前 413 条译文 0 违规。
 - 验证：打开制作人员面板 RSS 稳定在 ~784MB，不再上涨；模拟运行中 RSS 稳定。
 - 以后修改译文后先跑 `python3 check_width.py` 再安装。
+
+## 内存泄漏最终根因：胜利 GIF 录制未释放（2026-12-25 补充）
+
+- 现象：长时间游玩、多次通关后 RSS 涨到 6–8 GB、VSZ 40+ GB 并 OOM；日志中反复出现
+  `ini(70)/l2save(5)` 的关卡进出循环，但单独进出关卡/切语言/分辨率/运行模拟均不泄漏。
+- 根因：每次通关触发胜利界面的 GIF 录制：`o_simulate_Alarm_6` 调 `gif_open` 后，
+  `o_simulate_Draw_77` 每 3 帧把 `application_surface`（3120×2080×4 ≈ 26MB）塞进 GIF 缓冲，
+  `gif_maxcountdown=500` → 约 167 帧 ≈ 4.3GB；`o_simulate_Other_15` 只 `gif_save`，
+  **从不 `gif_close`**，GIF 对象与帧缓冲留在内存里，每次通关累积数 GB，最终 OOM。
+  这解释了为什么空关卡/单次操作测试都稳定：它们都不会触发胜利。
+- 修复：用 UndertaleModCli 修改 `gml_Object_o_simulate_Other_15`，在 `gif_save` 后补
+  `gif_close(gif)`；顺手修正 `gml_Object_o_shader_Other_5` 的 `surface_free(surf)` 笔误
+  （应为 `surface_free(surf1)`）。补丁脚本：`fix_gif.csx` + `tools/patch-gamedata.sh`
+  （Steam 更新还原 data.win 后运行一次即可）。
+- 注入 DLL 新增内存监控：每 30–120 秒记录 RSS 到 `abidos_zh.log`；跟踪 ≥64MB 的
+  `NtAllocateVirtualMemory` 分配并把调用栈写入 `abidos_zh_mem.log`，便于以后定位。
+- 验证：修补后游戏启动、进入关卡、模拟运行正常，RSS 稳定在约 400MB（本机窗口环境）。
